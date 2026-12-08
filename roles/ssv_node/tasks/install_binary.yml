@@ -1,0 +1,9 @@
+---
+- name: Install the ssv node package
+  ansible.builtin.include_tasks: tasks/install_package.yml
+  vars:
+    package_base_url: "{{ ssv.node.binary_source_url }}"
+    package_component: node
+    package_version: "{{ ssv.node.version }}"
+    package_files:
+      - { src: bin/ssvnode, dest: "{{ ssv_node_bin_dir }}/{{ service_identifier }}", mode: "0755" }

@@ -1,0 +1,45 @@
+---
+- name: Install unzip for the release archive
+  ansible.builtin.apt:
+    name: unzip
+    state: present
+
+- name: Create a temporary directory
+  ansible.builtin.tempfile:
+    state: directory
+  register: ssv_dkg_release_tmp
+
+- name: Download and install the ssv-dkg release
+  vars:
+    ssv_dkg_release_url: "{{ ssv.dkg.source_url }}/releases/download/{{ ssv.dkg.version }}/ssv-dkg-{{ ssv.dkg.version }}-linux-amd64.zip"
+  block:
+    - name: Download the release
+      ansible.builtin.get_url:
+        url: "{{ ssv_dkg_release_url }}"
+        dest: "{{ ssv_dkg_release_tmp.path }}/{{ ssv_dkg_release_url | basename }}"
+        checksum: "sha256:{{ ssv.dkg.sha256 }}"
+        mode: "0600"
+        timeout: 60
+
+    - name: Extract the release
+      ansible.builtin.unarchive:
+        src: "{{ ssv_dkg_release_tmp.path }}/{{ ssv_dkg_release_url | basename }}"
+        dest: "{{ ssv_dkg_release_tmp.path }}"
+        remote_src: true
+
+    - name: Install the binary
+      ansible.builtin.copy:
+        src: "{{ ssv_dkg_release_tmp.path }}/{{ ssv_dkg_default_binary_name }}"
+        dest: "{{ ssv_dkg_bin_dir }}/{{ service_identifier }}"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0755"
+      notify:
+        - Restart service
+
+  always:
+    - name: Remove the temporary directory
+      ansible.builtin.file:
+        path: "{{ ssv_dkg_release_tmp.path }}"
+        state: absent

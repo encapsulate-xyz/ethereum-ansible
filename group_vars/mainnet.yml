@@ -16,11 +16,11 @@ ssv:
   node:
     version: v2.5.1
     go:
-      version: 1.26.10
+      version: 1.26.10 # builds the package in .github/workflows/publish-binary.yml
   dkg:
     version: v3.1.1
-    go:
-      version: 1.21.0
+    # of ssv-dkg-<version>-linux-amd64.zip from the GitHub release, which publishes no checksums
+    sha256: e4ecc3f33882d75c56765a47be9d5b37b3972b26eca4e23fb7a55e4d34d2b5f7
 
 obol:
   charon:

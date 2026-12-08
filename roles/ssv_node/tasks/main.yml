@@ -14,8 +14,8 @@
     directories: "{{ ssv_node_directories }}"
     log_file_path: "{{ ssv_node_log_file_path }}"
 
-- name: Include build binary task
-  ansible.builtin.include_tasks: build_binary.yml
+- name: Include install binary task
+  ansible.builtin.include_tasks: install_binary.yml
 
 - name: Copy ssv config
   ansible.builtin.template:

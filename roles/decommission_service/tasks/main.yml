@@ -1,7 +1,7 @@
 ---
 - name: Resolve role folder name
   ansible.builtin.set_fact:
-    resolved_role_folder: >-
+    decommission_service_resolved_role_folder: >-
       {{ role_folder_name | default(
            client if (type in ['cons', 'consensus', 'exec', 'execution'] and client is defined)
            else ('ssv_' ~ type) if type in ['node', 'dkg']
@@ -14,60 +14,60 @@
   block:
     - name: Set UFW vars file candidates
       ansible.builtin.set_fact:
-        ufw_vars_candidates: >-
+        decommission_service_ufw_vars_candidates: >-
           {{ [
-               playbook_dir ~ '/roles/' ~ resolved_role_folder ~ '/vars/ufw_rules/' ~ network ~ '.yml',
-               playbook_dir ~ '/roles/' ~ resolved_role_folder ~ '/vars/ufw_rules.yml',
+               playbook_dir ~ '/roles/' ~ decommission_service_resolved_role_folder ~ '/vars/ufw_rules/' ~ network ~ '.yml',
+               playbook_dir ~ '/roles/' ~ decommission_service_resolved_role_folder ~ '/vars/ufw_rules.yml',
                playbook_dir ~ '/roles/node/vars/' ~ env ~ '/' ~ project ~ '.yml'
              ] if network is defined and network else [
-               playbook_dir ~ '/roles/' ~ resolved_role_folder ~ '/vars/ufw_rules.yml',
+               playbook_dir ~ '/roles/' ~ decommission_service_resolved_role_folder ~ '/vars/ufw_rules.yml',
                playbook_dir ~ '/roles/node/vars/' ~ env ~ '/' ~ project ~ '.yml'
              ] }}
 
     - name: Find first existing UFW vars file
       ansible.builtin.set_fact:
-        ufw_vars_file: "{{ lookup('first_found', dict(files=ufw_vars_candidates, skip=true)) }}"
+        decommission_service_ufw_vars_file: "{{ lookup('first_found', dict(files=decommission_service_ufw_vars_candidates, skip=true)) }}"
 
     - name: Include UFW vars file
       ansible.builtin.include_vars:
-        file: "{{ ufw_vars_file }}"
-      when: ufw_vars_file is defined and ufw_vars_file is string and ufw_vars_file != ''
+        file: "{{ decommission_service_ufw_vars_file }}"
+      when: decommission_service_ufw_vars_file is defined and decommission_service_ufw_vars_file is string and decommission_service_ufw_vars_file != ''
 
     - name: Get UFW rules variable
       ansible.builtin.set_fact:
-        ufw_rules_var: >-
-          {{ lookup('vars', resolved_role_folder ~ '_ufw_rules', default=none)
-             if lookup('vars', resolved_role_folder ~ '_ufw_rules', default=none) is not none
+        decommission_service_ufw_rules_var: >-
+          {{ lookup('vars', decommission_service_resolved_role_folder ~ '_ufw_rules', default=none)
+             if lookup('vars', decommission_service_resolved_role_folder ~ '_ufw_rules', default=none) is not none
              else lookup('vars', vars.keys() | select('search', '_ufw_rules$') | first, default=none) }}
-      when: ufw_vars_file is defined and ufw_vars_file is string and ufw_vars_file != ''
+      when: decommission_service_ufw_vars_file is defined and decommission_service_ufw_vars_file is string and decommission_service_ufw_vars_file != ''
 
     - name: Extract UFW rules
       ansible.builtin.set_fact:
-        ufw_rules_list: >-
-          {{ ufw_rules_var[type] if (ufw_rules_var is mapping and type in ufw_rules_var)
-            else ufw_rules_var if ufw_rules_var is sequence
+        decommission_service_ufw_rules_list: >-
+          {{ decommission_service_ufw_rules_var[type] if (decommission_service_ufw_rules_var is mapping and type in decommission_service_ufw_rules_var)
+            else decommission_service_ufw_rules_var if decommission_service_ufw_rules_var is sequence
             else [] }}
       when:
-        - ufw_vars_file is defined
-        - ufw_vars_file is string
-        - ufw_vars_file != ''
-        - ufw_rules_var is not none
+        - decommission_service_ufw_vars_file is defined
+        - decommission_service_ufw_vars_file is string
+        - decommission_service_ufw_vars_file != ''
+        - decommission_service_ufw_rules_var is not none
 
     - name: Apply UFW rules
       ansible.builtin.include_tasks: tasks/apply_ufw_rules.yml
-      loop: "{{ ufw_rules_list | default([]) }}"
+      loop: "{{ decommission_service_ufw_rules_list | default([]) }}"
       vars:
         sunset_delete_rule: true
       when:
-        - ufw_vars_file is defined
-        - ufw_vars_file is string
-        - ufw_vars_file != ''
-        - ufw_rules_list is defined
+        - decommission_service_ufw_vars_file is defined
+        - decommission_service_ufw_vars_file is string
+        - decommission_service_ufw_vars_file != ''
+        - decommission_service_ufw_rules_list is defined
 
     - name: No UFW vars file found
       ansible.builtin.debug:
         msg: "No UFW vars file found, skipping UFW rules application"
-      when: ufw_vars_file is not defined or ufw_vars_file is not string or ufw_vars_file == ''
+      when: decommission_service_ufw_vars_file is not defined or decommission_service_ufw_vars_file is not string or decommission_service_ufw_vars_file == ''
 
 - name: Stop and disable systemd service and timer
   ansible.builtin.service:
@@ -77,7 +77,10 @@
   loop:
     - "service"
     - "timer"
-  ignore_errors: true
+  register: decommission_service_stop
+  failed_when:
+    - decommission_service_stop is failed
+    - "'Could not find the requested service' not in decommission_service_stop.msg | default('')"
 
 - name: Delete home directory
   ansible.builtin.file:
@@ -91,11 +94,10 @@
   loop:
     - "service"
     - "timer"
-  ignore_errors: true
 
 - name: Set service group fact if not defined
   ansible.builtin.set_fact:
-    service_group: "{{ service_group | default(project ~ ('-' ~ cluster if cluster is defined else '')) }}"
+    decommission_service_group: "{{ service_group | default(project ~ ('-' ~ cluster if cluster is defined else '')) }}"
 
 - name: Delete user
   ansible.builtin.user:
@@ -107,16 +109,22 @@
   ansible.builtin.group:
     name: "{{ service_identifier }}"
     state: absent
-  ignore_errors: true
+  register: decommission_service_user_group
+  failed_when:
+    - decommission_service_user_group is failed
+    - "'cannot remove the primary group' not in decommission_service_user_group.msg | default('')"
 
 - name: Delete service group
   ansible.builtin.group:
-    name: "{{ service_group }}"
+    name: "{{ decommission_service_group }}"
     state: absent
-  when: service_group is defined and service_group != ''
+  when: decommission_service_group != ''
 
 - name: Delete project group
   ansible.builtin.group:
     name: "{{ project }}"
     state: absent
-  ignore_errors: true
+  register: decommission_service_project_group
+  failed_when:
+    - decommission_service_project_group is failed
+    - "'cannot remove the primary group' not in decommission_service_project_group.msg | default('')"

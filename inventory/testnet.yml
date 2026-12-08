@@ -24,7 +24,7 @@ all:
           client: lighthouse
           network: sepolia
           checkpoint_sync_url: "https://checkpoint-sync.sepolia.ethpandaops.io"
-        
+
         ts.nethermind.execution.ethereum.sepolia.encapsulate.xyz:
           type: exec
           client: nethermind

@@ -1,7 +1,7 @@
 ---
 - name: Set a temporary variable
   ansible.builtin.set_fact:
-    lodestar_path: "{{ obol_lodestar_default_binary_name }}-{{ obol.lodestar.version }}"
+    obol_lodestar_path: "{{ obol_lodestar_default_binary_name }}-{{ obol.lodestar.version }}"
 
 - name: Create tmp directory
   ansible.builtin.file:
@@ -13,7 +13,7 @@
 
 - name: Unarchive the binary
   vars:
-    suffix_url: "{{ lodestar_path }}-{{ ansible_system | lower }}-{{ system_architecture }}.tar.gz"
+    suffix_url: "{{ obol_lodestar_path }}-{{ ansible_system | lower }}-{{ system_architecture }}.tar.gz"
   ansible.builtin.unarchive:
     src: "{{ obol.lodestar.source_url }}/{{ obol.lodestar.version }}/{{ suffix_url }}"
     dest: "{{ tmp_dir }}/{{ service_identifier }}"

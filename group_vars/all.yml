@@ -66,7 +66,10 @@ ethereum:
 
 ssv:
   node:
+    # built from source on Ubuntu 24.04 by .github/workflows/publish-binary.yml: the ssv-node image's binary
+    # crashes outside Debian (static glibc that loads the host's OpenSSL)
     source_url: https://github.com/ssvlabs/ssv
+    binary_source_url: https://encapsulate-node-binaries.nyc3.digitaloceanspaces.com/ssv
     ports:
       metrics: 15000
       api: 16000

@@ -11,7 +11,7 @@ ExecStart={{ mev_boost_bin_dir }}/{{ service_identifier }} \
 --metrics \
 --metrics-addr 0.0.0.0:{{ ethereum.mevboost.ports.metrics_port }} \
 -addr 0.0.0.0:{{ ethereum.mevboost.ports.listen_port }} \
-{% for relay in relay_list %}
+{% for relay in mev_boost_relay_list %}
 -relay {{ relay }} \
 {% endfor %}
 -relay-check

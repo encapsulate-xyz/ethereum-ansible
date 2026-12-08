@@ -8,7 +8,7 @@
     mode: "0755"
 
 - name: Run import keys script
-  ansible.builtin.shell: "{{ tmp_dir }}/import_keys.sh"
+  ansible.builtin.command: "{{ tmp_dir }}/import_keys.sh"
   changed_when: import_keys
   notify:
     - Restart service
@@ -24,6 +24,6 @@
     owner: "{{ service_identifier }}"
     group: "{{ service_identifier }}"
     recurse: true
-  loop: 
+  loop:
     - "{{ obol_lodestar_key_dir }}"
     - "{{ obol_lodestar_secret_dir }}"

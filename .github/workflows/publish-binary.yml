@@ -1,0 +1,133 @@
+name: Publish binary
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - group_vars/all.yml
+      - group_vars/mainnet.yml
+      - .github/workflows/publish-binary.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# The ssv node package is built from source here instead of copied out of ssvlabs/ssv-node: that image's
+# binary links glibc statically and then loads the host's OpenSSL, which crashes on Ubuntu. It is built
+# on ubuntu-24.04, the servers' release, with `make build` and the Go version in group_vars, and uploaded
+# like the image packages: ssv/node/<version>/node-<version>-linux-amd64.tar.gz with a .sha256.
+# ssv dkg isn't packaged: it is installed from its GitHub release.
+# Changing the file rule rebuilds the published versions and replaces them at the same URL (the old ones
+# are kept under <version>/replaced/); a new Go version alone doesn't. Runs only from main, via the
+# publish-binary environment that holds the SPACES_* secrets.
+jobs:
+  resolve:
+    name: Find ssv node versions to publish
+    runs-on: ubuntu-24.04
+    environment: publish-binary
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.resolve.outputs.matrix }}
+      count: ${{ steps.resolve.outputs.count }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Resolve versions
+        id: resolve
+        uses: encapsulate-xyz/.github/.github/actions/resolve-versions@main
+        with:
+          project: ssv
+          component: node # the inventory type
+          version_key: .ssv.node.version
+          # the git repository, cloned at the version tag (the action calls it the image)
+          image_key: .ssv.node.source_url
+          # paths in the source tree after make build
+          files: |
+            /bin/ssvnode -> bin/ssvnode
+          env_files: group_vars/mainnet.yml
+          platform: linux/amd64
+          bucket: ${{ secrets.SPACES_BUCKET }}
+          region: ${{ secrets.SPACES_REGION }}
+          endpoint: ${{ secrets.SPACES_ENDPOINT }}
+          access_key: ${{ secrets.SPACES_ACCESS_KEY }}
+          secret_key: ${{ secrets.SPACES_SECRET_KEY }}
+
+  publish:
+    name: Build and publish ${{ matrix.version }}
+    needs: resolve
+    if: needs.resolve.outputs.count != '0'
+    runs-on: ubuntu-24.04
+    environment: publish-binary
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.resolve.outputs.matrix) }}
+    concurrency:
+      group: publish-binary-${{ github.repository }}-node-${{ matrix.version }}
+      cancel-in-progress: false
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Read the Go version
+        id: go
+        run: |
+          version=$(yq -r '.ssv.node.go.version' group_vars/mainnet.yml)
+          [[ $version =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo "::error::.ssv.node.go.version is malformed: '$version'"; exit 1; }
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ steps.go.outputs.version }}
+          cache: false
+
+      - name: Build
+        id: build
+        env:
+          REPO: ${{ matrix.image }}
+          VERSION: ${{ matrix.version }}
+          SRC: ${{ runner.temp }}/src
+          # build with the Go version above, not one go.mod asks to download
+          GOTOOLCHAIN: local
+        run: |
+          git clone --quiet --depth 1 --branch "$VERSION" "$REPO" "$SRC"
+          # make build stamps the version from the tag
+          git -C "$SRC" fetch --quiet --depth 1 origin tag "$VERSION"
+          make -C "$SRC" build
+          echo "commit=$(git -C "$SRC" rev-parse HEAD)" >>"$GITHUB_OUTPUT"
+
+      - name: Collect the package files
+        env:
+          FILES: ${{ matrix.files }}
+          SRC: ${{ runner.temp }}/src
+          DIR: ${{ runner.temp }}/package
+        run: |
+          # FILES holds the rules as the resolve step wrote them: "<path in the source tree> -> <path in the package>"
+          while read -r src arrow dest; do
+            [[ -n $src ]] || continue
+            [[ $arrow == "->" ]] || { echo "::error::malformed rule: $src $arrow $dest"; exit 1; }
+            mkdir -p "$(dirname "$DIR/$dest")"
+            cp -L "$SRC$src" "$DIR/$dest"
+            echo "$src -> $dest"
+          done <<<"$FILES"
+          "$DIR/bin/ssvnode" version
+
+      - name: Publish the package
+        uses: encapsulate-xyz/.github/.github/actions/publish-package@main
+        with:
+          project: ssv
+          component: node
+          version: ${{ matrix.version }}
+          recipe: ${{ matrix.files }}
+          dir: ${{ runner.temp }}/package
+          source: ${{ matrix.image }}@${{ steps.build.outputs.commit }} built with go ${{ steps.go.outputs.version }} on ubuntu-24.04
+          platform: linux/amd64
+          acl: public-read
+          bucket: ${{ secrets.SPACES_BUCKET }}
+          region: ${{ secrets.SPACES_REGION }}
+          endpoint: ${{ secrets.SPACES_ENDPOINT }}
+          access_key: ${{ secrets.SPACES_ACCESS_KEY }}
+          secret_key: ${{ secrets.SPACES_SECRET_KEY }}

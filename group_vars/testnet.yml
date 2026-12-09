@@ -2,7 +2,7 @@
 # maintains versions and can overwrite all.yml
 ethereum:
   nethermind:
-    version: 2.2.2-be201120
+    version: 2.3.0-8b187c8c
     ports:
       engine: 8515
       network_discovery: 30330

@@ -2,13 +2,13 @@
 # maintains versions and can overwrite all.yml
 ethereum:
   nethermind:
-    version: 2.2.2-be201120
+    version: 2.3.0-8b187c8c
   geth:
     version: 1.17.10-1df30b18
   lighthouse:
     version: v8.3.3
   prysm:
-    version: v7.3.2
+    version: v7.4.0
   mevboost:
     version: 1.12
 
